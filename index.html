@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>วงล้อสุ่ม (กำหนดเอง)</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            background-color: #1a2035;
+            box-sizing: border-box;
+        }
+        .wheel-container {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            margin-top: 20px;
+            margin-bottom: 20px;
+        }
+        .pointer {
+            position: absolute;
+            top: 50%;
+            right: -20px;
+            transform: translateY(-50%);
+            width: 0;
+            height: 0;
+            border-top: 15px solid transparent;
+            border-bottom: 15px solid transparent;
+            border-right: 30px solid #2ecc71;
+            z-index: 10;
+            filter: drop-shadow(-2px 2px 2px rgba(0,0,0,0.3));
+        }
+        .wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+            background: #ccc; 
+        }
+        .center-circle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            background-color: white;
+            border-radius: 50%;
+            z-index: 5;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        .item-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 160px; 
+            height: 30px;
+            margin-top: -15px; 
+            transform-origin: 0% 50%; 
+            text-align: right; 
+            padding-right: 20px; 
+            font-size: 20px;
+            font-weight: 500;
+            color: #111;
+            box-sizing: border-box;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis; 
+        }
+        
+        .controls-container {
+            width: 100%;
+            max-width: 320px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .action-btn {
+            padding: 15px;
+            font-size: 20px;
+            font-weight: bold;
+            color: white;
+            background-color: #3498db;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .action-btn:active { transform: scale(0.95); }
+        .action-btn.skip { background-color: #e74c3c; }
+        
+        #result {
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+            text-align: center;
+            min-height: 35px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 180px;
+            padding: 15px;
+            font-size: 16px;
+            font-family: sans-serif;
+            border-radius: 10px;
+            border: 2px solid #34495e;
+            background-color: #2c3e50;
+            color: white;
+            box-sizing: border-box;
+            resize: none;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="wheel-container">
+        <div class="pointer"></div>
+        <div class="center-circle"></div>
+        <div class="wheel" id="wheel"></div>
+    </div>
+
+    <div class="controls-container">
+        <div id="result">พร้อมหมุนแล้ว!</div>
+        <button id="actionBtn" class="action-btn">เริ่มหมุน (Spin)</button>
+        <textarea id="itemInput">1
+2
+3
+4
+5
+6
+7
+8
+9
+10</textarea>
+    </div>
+
+    <script>
+        const wheel = document.getElementById('wheel');
+        const btn = document.getElementById('actionBtn');
+        const resultText = document.getElementById('result');
+        const itemInput = document.getElementById('itemInput');
+
+        const baseColors = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f']; // แดง น้ำเงิน เขียว เหลือง
+        
+        let items = [];
+        let numItems = 0;
+        let sliceAngle = 0;
+        
+        let isSpinning = false;
+        let currentDeg = 0;
+        let spinTimeout;
+        let targetIndex = 0;
+
+        function drawWheel() {
+            items = itemInput.value.split('\n').filter(item => item.trim() !== '');
+            
+            if (items.length === 0) {
+                items = ['ว่างเปล่า'];
+            }
+
+            numItems = items.length;
+            sliceAngle = 360 / numItems;
+            wheel.innerHTML = '';
+            
+            // --- ระบบคำนวณสีไม่ให้ติดกัน ---
+            let assignedColors = [];
+            for (let i = 0; i < numItems; i++) {
+                let colorToUse = baseColors[i % baseColors.length];
+                
+                // เช็กเฉพาะช่องสุดท้าย ถ้าสีดันไปเหมือนช่องแรก ให้เปลี่ยนสีใหม่
+                if (i === numItems - 1 && numItems > 1 && colorToUse === assignedColors[0]) {
+                    for (let c of baseColors) {
+                        // หาสีที่ไม่ซ้ำกับช่องแรก และไม่ซ้ำกับช่องก่อนหน้าตัวเอง
+                        if (c !== assignedColors[0] && c !== assignedColors[i - 1]) {
+                            colorToUse = c;
+                            break;
+                        }
+                    }
+                }
+                assignedColors.push(colorToUse);
+            }
+
+            let gradientParts = [];
+            let currentAngle = 0;
+
+            for (let i = 0; i < numItems; i++) {
+                gradientParts.push(`${assignedColors[i]} ${currentAngle}deg ${currentAngle + sliceAngle}deg`);
+                
+                let el = document.createElement('div');
+                el.className = 'item-text';
+                el.innerText = items[i];
+                
+                let textAngle = currentAngle + (sliceAngle / 2);
+                el.style.transform = `rotate(${textAngle}deg)`;
+                
+                wheel.appendChild(el);
+                currentAngle += sliceAngle;
+            }
+
+            // แก้บัคจุดหมุนทับเส้น โดยตั้ง from 90deg เพื่อให้เริ่มที่มุม 3 นาฬิกาพร้อมกับตัวอักษร
+            wheel.style.background = `conic-gradient(from 90deg, ${gradientParts.join(', ')})`;
+        }
+
+        drawWheel();
+
+        itemInput.addEventListener('input', () => {
+            if (!isSpinning) {
+                drawWheel();
+                resultText.innerText = "อัปเดตข้อมูลแล้ว";
+            }
+        });
+
+        btn.addEventListener('click', () => {
+            if (!isSpinning) {
+                isSpinning = true;
+                itemInput.disabled = true; 
+                btn.innerText = "ข้าม (Skip)";
+                btn.classList.add('skip');
+                resultText.innerText = "กำลังสุ่ม...";
+
+                targetIndex = Math.floor(Math.random() * numItems);
+                
+                let targetAngle = (targetIndex * sliceAngle) + (sliceAngle / 2);
+                let offset = 360 - targetAngle;
+                let extraSpins = 360 * 5; 
+                
+                currentDeg = currentDeg + (360 - (currentDeg % 360)) + extraSpins + offset;
+
+                wheel.style.transition = 'transform 4s cubic-bezier(0.25, 0.1, 0.25, 1)';
+                wheel.style.transform = `rotate(${currentDeg}deg)`;
+
+                spinTimeout = setTimeout(() => {
+                    showResult();
+                }, 4000);
+
+            } else {
+                clearTimeout(spinTimeout); 
+                wheel.style.transition = 'none'; 
+                wheel.style.transform = `rotate(${currentDeg}deg)`; 
+                showResult();
+            }
+        });
+
+        function showResult() {
+            isSpinning = false;
+            itemInput.disabled = false; 
+            btn.innerText = "เริ่มหมุน (Spin)";
+            btn.classList.remove('skip');
+            resultText.innerText = `ผลลัพธ์: ${items[targetIndex]} 🎉`;
+        }
+    </script>
+</body>
+</html>
